@@ -1,10 +1,13 @@
-import { buildGuide, renderGuideShots, figureCaption } from './guideModel'
+import { buildGuide, renderGuideShots, figureCaption, boldRuns } from './guideModel'
 
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
+
+// a step line with its quoted screen names and values in bold
+const rich = (t) => boldRuns(t).map((r) => (r.b ? `<b>${esc(r.t)}</b>` : esc(r.t))).join('')
 
 // Convert LLM markdown output to safe HTML
 function mdToHtml(text) {
@@ -113,7 +116,7 @@ export async function exportHTML(docs, videoName, allFrames, meta = {}) {
       return `
       <div class="grp">
         ${grp.subs.map(s => `
-        <div class="sub"><span class="sub-id">${s.id}</span><p>${esc(s.text)}</p></div>`).join('')}
+        <div class="sub"><span class="sub-id">${s.id}</span><p>${rich(s.text)}</p></div>`).join('')}
         ${shot?.rendered ? `
         <figure class="shot"><img src="${shot.rendered.dataUrl}" alt="${esc(figureCaption(p, shot))}" data-zoom loading="lazy">
           <figcaption>${esc(figureCaption(p, shot))}</figcaption></figure>` : ''}
@@ -128,8 +131,8 @@ export async function exportHTML(docs, videoName, allFrames, meta = {}) {
     </header>
     <div class="part-body">
       <div class="part-steps">${groups}
-        ${p.result ? `<div class="result"><span>Result</span><p>${esc(p.result)}</p></div>` : ''}
-        ${p.tip ? `<div class="box ${p.lowConfidence ? 'warn' : 'tip'}"><b>${p.lowConfidence ? 'Important' : 'Tip'}</b><p>${esc(p.tip)}</p></div>` : ''}
+        ${p.result ? `<div class="result"><span>Result</span><p>${rich(p.result)}</p></div>` : ''}
+        ${p.tip ? `<div class="box ${p.lowConfidence ? 'warn' : 'tip'}"><b>${p.lowConfidence ? 'Important' : 'Tip'}</b><p>${rich(p.tip)}</p></div>` : ''}
       </div>
       ${media || zoom ? `<aside class="part-media"><div class="watch">${media ? `<div class="mini">Watch it · click to enlarge</div><div class="clip">${media}</div>` : ''}${zoom}</div></aside>` : ''}
     </div>
@@ -147,6 +150,11 @@ export async function exportHTML(docs, videoName, allFrames, meta = {}) {
   // ── Quick reference ──
   const quickHtml = g.quickRef.some(q => q.entries) ? sec('quick', 'Quick reference',
     table([{ label: 'Part', w: 9 }, { label: 'Task', w: 41 }, { label: 'Key entries', w: 50 }], g.quickRef.map(q => [`<span class="pill">${q.part}</span>`, esc(q.title), esc(q.entries || '-')]))) : ''
+
+  // ── Messages the screen showed ──
+  const msgHtml = g.messages.length ? sec('messages', 'Messages',
+    table([{ label: 'Part', w: 9 }, { label: 'Message on screen', w: 63 }, { label: 'Means', w: 28 }], g.messages.map(m => [`<span class="pill">${m.part}</span>`, esc(m.text), m.ok ? 'Done, all good' : 'Check before you go on'])),
+    'Messages read off the screen in the recording, in the order they appeared.') : ''
 
   // ── Questions and answers ──
   const faqHtml = g.faqs.length ? sec('faq', 'Questions and answers', `
@@ -172,7 +180,7 @@ ${transcript.map((c) => {
   }).join('\n')}
 </div>` : ''
 
-  const body = [purposeHtml, needsHtml, glanceHtml, stepsHtml, checklistHtml, quickHtml, faqHtml, flowHtml].join('\n')
+  const body = [purposeHtml, needsHtml, glanceHtml, stepsHtml, msgHtml, checklistHtml, quickHtml, faqHtml, flowHtml].join('\n')
   const tocHtml = `
 <section id="contents" class="sec reveal">
   <div class="sec-head"><h2>Contents</h2></div>

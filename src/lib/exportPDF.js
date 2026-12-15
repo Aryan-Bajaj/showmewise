@@ -1,4 +1,4 @@
-import { buildGuide, renderGuideShots, figureCaption } from "./guideModel"
+import { buildGuide, renderGuideShots, figureCaption, boldRuns, plainText } from "./guideModel"
 
 // Process manual layout: cover with a details table, contents, then numbered
 // sections. Steps are Part A, B, C… with A1, A2 badges and marked-up screenshots.
@@ -26,6 +26,40 @@ export async function exportPDF(docs, videoName, meta = {}) {
   const newPage = () => { pdf.addPage(); y = TOP }
   const ensure = (h) => { if (y + h > BOTTOM) newPage() }
   const lines = (text, w) => pdf.splitTextToSize(safe(text), w)
+  // A step with its quoted names and values in bold (quote marks dropped),
+  // wrapped like plain text; a little narrower, as bold letters are wider.
+  const richLines = (text, w) => {
+    const runs = boldRuns(safe(text))
+    const plain = runs.map((r) => r.t).join("")
+    const mask = runs.flatMap((r) => [...r.t].map(() => r.b))
+    const out = []
+    let at = 0
+    for (const ln of pdf.splitTextToSize(plain, w * 0.96)) {
+      const i = plain.indexOf(ln, at)
+      const st = i < 0 ? at : i
+      out.push({ ln, mask: mask.slice(st, st + ln.length) })
+      at = st + ln.length
+    }
+    return out
+  }
+  const richText = ({ ln, mask }, x, yy) => {
+    for (let k = 0; k < ln.length;) {
+      let j = k
+      while (j < ln.length && mask[j] === mask[k]) j++
+      const seg = ln.slice(k, j)
+      pdf.setFont("helvetica", mask[k] ? "bold" : "normal")
+      // Measure as jsPDF draws: getTextWidth counts kerning that text() does
+      // not apply, so a bold word would run into the next one ("Yearto").
+      const width = (t) => pdf.getStringUnitWidth(t, { kerning: {} }) * pdf.getFontSize() / pdf.internal.scaleFactor
+      const lead = seg.length - seg.trimStart().length, trail = seg.length - seg.trimEnd().length
+      x += lead * width(" ")
+      const core = seg.trim()
+      if (core) { pdf.text(core, x, yy); x += width(core) }
+      x += trail * width(" ")
+      k = j
+    }
+    pdf.setFont("helvetica", "normal")
+  }
   const para = (text, { size = 10, style = "normal", color = C.body, x = M, w = CW, lh = 4.8, after = 2 } = {}) => {
     font(size, style, color)
     for (const ln of lines(text, w)) { ensure(lh); pdf.text(ln, x, y); y += lh }
@@ -112,7 +146,7 @@ export async function exportPDF(docs, videoName, meta = {}) {
   newPage()
   font(15, "bold", C.accent); pdf.text("Contents", M, y); y += 9
   const toc = ["Purpose", ...(g.needs.length ? ["Before you start"] : []), "Process at a glance", "Step by step",
-    "Checklist", ...(g.quickRef.some((q) => q.entries) ? ["Quick reference"] : []), ...(g.faqs.length ? ["Questions and answers"] : []),
+    ...(g.messages.length ? ["Messages"] : []), "Checklist", ...(g.quickRef.some((q) => q.entries) ? ["Quick reference"] : []), ...(g.faqs.length ? ["Questions and answers"] : []),
     ...(g.flowImage?.dataUrl ? ["Process flow"] : [])]
   toc.forEach((t, i) => {
     font(10.5, "bold", C.ink); pdf.text(`${i + 1}  ${t}`, M, y); y += 6
@@ -182,11 +216,11 @@ export async function exportPDF(docs, videoName, meta = {}) {
       if (grp.shotIdx >= 0 && need < BOTTOM - TOP) ensure(need)
       for (const s of grp.subs) {
         font(10, "normal", C.body)
-        const wl = lines(s.text, CW - 15)
+        const wl = richLines(s.text, CW - 15)
         ensure(wl.length * 4.8 + 3)
         badge(s.id, M, y)
         font(10, "normal", C.body)
-        wl.forEach((ln, k) => pdf.text(ln, M + 14, y + k * 4.8))
+        wl.forEach((ln, k) => richText(ln, M + 14, y + k * 4.8))
         y += wl.length * 4.8 + 2.5
       }
       y += 1
@@ -194,14 +228,21 @@ export async function exportPDF(docs, videoName, meta = {}) {
     }
     if (p.result) {
       font(9.5, "normal", C.body)
-      const wl = lines(p.result, CW - 20)
+      const wl = richLines(p.result, CW - 20)
       ensure(wl.length * 4.6 + 4)
       font(9.5, "bold", C.ok); pdf.text("Result", M, y)
-      font(9.5, "normal", C.body); wl.forEach((ln, k) => pdf.text(ln, M + 17, y + k * 4.6))
+      font(9.5, "normal", C.body); wl.forEach((ln, k) => richText(ln, M + 17, y + k * 4.6))
       y += wl.length * 4.6 + 3
     }
-    if (p.tip) callout(p.lowConfidence ? "warn" : "tip", p.tip)
+    if (p.tip) callout(p.lowConfidence ? "warn" : "tip", plainText(p.tip))
     y += 5
+  }
+
+  // ── Messages the screen showed ──
+  if (g.messages.length) {
+    section("Messages", 45)
+    table([{ label: "Part", w: 0.1 }, { label: "Message on screen", w: 0.62 }, { label: "Means", w: 0.28 }],
+      g.messages.map((m) => [m.part, m.text, m.ok ? "Done, all good" : "Check before you go on"]))
   }
 
   // ── Checklist ──

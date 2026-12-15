@@ -67,6 +67,20 @@ function extractAskedQuestions(chunks, max = 6) {
   return [...new Set(qs)].slice(0, max)
 }
 
+// Purpose and summary are prose for a printed manual: no markdown heading
+// marks, no bold stars and no label line ("**PURPOSE**", "# Summary") that a
+// model put on top. Seen on real runs as "PURPOSE**" and "# the session ...".
+export function plainProse(text) {
+  return (text || "")
+    .replace(/^\s*[*#_\s]*(purpose|summary|overview|in short)[*#_\s]*:?[*_\s]*(\n+|$)/i, "")
+    .replace(/^\s*#{1,6}\s+/gm, "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/^\s*\*\*?\s*/gm, "")
+    .replace(/(\S)\*\*(?=\s|$)/g, "$1")
+    .trim()
+    .replace(/^[a-z]/, (c) => c.toUpperCase())
+}
+
 // ── Purpose (document-level, once) ──
 async function genPurpose(outline, transcript, tools, aiMode, model, onStatus) {
   const toolNames = tools?.length ? tools.join(", ") : ""
@@ -74,7 +88,7 @@ async function genPurpose(outline, transcript, tools, aiMode, model, onStatus) {
 ${toolNames ? `The ONLY software involved is: ${toolNames}. Never mention any other product (e.g. Excel, Power BI, Salesforce) — they are not used here.` : ""}`
   const toolLine = tools?.length ? `Tools/systems involved: ${tools.join(", ")}.\n` : ""
   const raw = await callLLM(`${toolLine}OUTLINE:\n${outline}\n\nTRANSCRIPT EXCERPTS:\n${transcript}`, system, aiMode, model, onStatus, { maxTokens: 220, temperature: 0.3 })
-  return cleanLLMOutput(raw)
+  return plainProse(cleanLLMOutput(raw))
 }
 
 // ── Prerequisites (document-level, once) → array of bullet strings ──
@@ -121,7 +135,7 @@ ${only ? `- The ONLY software in this session is: ${only}. NEVER name any other 
 Write 5-9 specific sentences.`
   const user = `OUTLINE (chronological):\n${outline}\n\nTRANSCRIPT EXCERPTS:\n${transcript}`
   const raw = await callLLM(user, system, aiMode, model, onStatus, { maxTokens: 650, temperature: 0.3 })
-  return cleanLLMOutput(raw)
+  return plainProse(cleanLLMOutput(raw))
 }
 
 // ── FAQ ──
@@ -204,15 +218,31 @@ async function genFAQ(outline, transcript, asked, transcriptChunks, aiMode, mode
     const system = `Answer this question about a procedure clearly and helpfully.
 Use the TRANSCRIPT EXCERPTS below as the PRIMARY source for any specifics (exact names, values, steps).
 You MAY add brief, accurate general knowledge about the concepts involved (e.g. budgets, pivot tables, dimensions) to make the answer clearer — but do NOT contradict the excerpts, do NOT invent specific names or values, and NEVER name a software product (such as Excel, Power BI, or Salesforce) that is not actually mentioned in the excerpts.
-Reply in 1-3 sentences of plain prose. If the question is unrelated to this material, reply EXACTLY "SKIP".
+Reply in 1-3 sentences of plain prose, written for a reader who has never seen the excerpts: never mention "the transcript" or "the excerpts". If the question is unrelated to this material, or the excerpts do not answer it, reply EXACTLY "SKIP" and nothing else.
 
 TRANSCRIPT EXCERPTS:
 ${ctx.slice(0, 2400)}`
     let a = ""
     try { a = cleanLLMOutput(await callLLM(q, system, aiMode, model, onStatus, { maxTokens: 200, temperature: 0.2 })) } catch { /* skip */ }
-    if (a && !/^skip\b/i.test(a.trim()) && a.length > 10) faqs.push({ q, a })
+    // A reader has no transcript: keep only the sentences that answer
+    a = plainAnswer(a)
+    if (a.length > 10) faqs.push({ q, a })
   }
   return faqs.filter(isRealFAQ)
+}
+
+// "Based on the excerpts," lead-ins, sentences about what the source does not
+// say, a trailing "SKIP": none of it helps a reader. Cut those sentences and
+// keep the rest; an answer with nothing left is dropped by the caller.
+const SOURCE_LEAD = /^\s*(based on|according to|from|per)\s+the\s+((provided|available|given)\s+)?(transcript|excerpts?|recording|material|information|details)(\s+(excerpts?|provided|available|given))*\s*,\s*/i
+const NO_ANSWER = /\b(transcript|excerpts?|material)\b|(\bnot|n[’']t) (clearly )?(stated|explained|mentioned|specified|described|covered|identified)\b|\bno specific\b[^.]{0,60}\b(identified|given|named|listed|mentioned)\b|\bno (explanation|mention|details?|information) (is )?(given|provided)\b|\bthere is no (explanation|mention)\b|\bI cannot\b|\bSKIP\b|\b(consult|check|refer to)\b[^.]{0,40}\b(documentation|support)\b/i
+function plainAnswer(a) {
+  const s = String(a || "").trim()
+  if (/^skip\b/i.test(s)) return ""
+  const kept = s.replace(SOURCE_LEAD, "").split(/(?<=[.!?])\s+/)
+    .map((x) => x.replace(SOURCE_LEAD, "")).filter((x) => x && !NO_ANSWER.test(x))
+  const t = kept.join(" ").trim()
+  return t ? t[0].toUpperCase() + t.slice(1) : ""
 }
 
 // Drop junk FAQ entries that slipped through (transcript fragments, filler,

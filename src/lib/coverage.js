@@ -13,7 +13,11 @@ const CODE = /\b(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z]{1,5}\d{1,4}[a-z]?\b/gi
 const NUMBER = /\b\d{3,}\b/g
 const PERIOD = /\b(?:period|step|version|level)\s+\d{1,3}\b/gi
 const WORD = /^[a-z][a-z/.-]{2,}$/
-const QUOTED = /['"‘’“”]([^'"‘’“”]{1,48})['"‘’“”]/g
+// A quoted name opens after a space and closes before one (or a stop). The old
+// looser pattern paired the closing quote of one name with the opening quote of
+// the next once a name ran past 48 letters, and screenNames then took the text
+// between them for a name and dropped its spaces ("the'Landing Page'tab").
+const QUOTED = /(?<=^|[\s(/,])['‘"“]([^'’"”\n]{1,80}?)['’"”](?=$|[\s.,;:)!?/])/g
 const STOP = new Set(["the", "and", "then", "this", "that", "with", "from", "into", "have", "will", "here", "there", "what", "when", "your", "our", "you", "are", "was", "for", "can", "not", "all", "now", "see", "go", "we", "it", "is", "to", "of", "in", "on", "at", "so", "if", "or", "be", "do", "a", "an"])
 
 const squash = (t) => (t || "").toLowerCase().replace(/[^a-z0-9|]/g, "")
@@ -312,10 +316,11 @@ export function screenNames(steps, screen = "") {
     if (w.length > 5 || name.length < 4) return name
     // only names the screen does not show as they are; one word alone must be
     // long (a 4-letter word one letter off is another word: Cost, Most)
-    if (low.includes(name.toLowerCase()) || (w.length === 1 && name.length < 7)) {
-      const at = low.indexOf(name.toLowerCase())
-      return at >= 0 ? screen.slice(at, at + name.length) : name // the screen's capitals
-    }
+    // the screen's capitals, from the name as a whole word ("Enter" is not the
+    // "enter" inside "Cost Center")
+    const whole = new RegExp(`(?<![A-Za-z0-9])${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i")
+    const hit = screen.match(whole)
+    if (hit || (w.length === 1 && name.length < 7)) return hit ? hit[0] : name
     let best = null
     for (let i = 0; i + w.length <= words.length; i++) {
       let total = 0
@@ -331,7 +336,10 @@ export function screenNames(steps, screen = "") {
     }
     return best ? best.text : name
   }
-  return (steps || []).map((a) => a.replace(QUOTED, (m, name) => m.replace(name, fix(name.trim()))))
+  return (steps || []).map((a) => a.replace(QUOTED, (m, name) => {
+    const t = name.trim()
+    return t ? m.replace(t, fix(t)) : m // keep the spaces around the name
+  }))
 }
 
 // ── The screen's spelling of numbers ──

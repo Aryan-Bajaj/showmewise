@@ -173,7 +173,11 @@ export async function selectKeyframes(frames, maxKeyframes = null) {
 // CODE)" on every tile, in every frame). These names leak into OCR and the model
 // then turns them into fake artifacts ("Wintors Alvares Report"). They are NEVER part
 // of the documented application — drop any OCR line that looks like one.
-const TILE_LABEL = /\([A-Z]{1,4}[-–][A-Z]{2,6}(,\s*[A-Z]{2,8})?\)|^[A-Z][a-zA-Z]+(\s[A-Za-z]+){0,3},\s*[A-Z][a-zA-Z]+/
+// The second form is a whole line that is only a name ("Winters Alvarez, Jamie (AC-NYC, ..."
+// cut short): an app line shaped like a name ("Template Sales Plan Forecast F,
+// Sales Plan Template.xlsx" in a browser tab bar) is not, or its words would be
+// scrubbed from every step as if they were a person.
+const TILE_LABEL = /\([A-Z]{1,4}[-–][A-Z]{2,6}(,\s*[A-Z]{2,8})?\)|^[A-Z][a-zA-Z'’-]+(\s[A-Z][a-zA-Z'’-]+){0,2},\s*[A-Z][a-zA-Z'’-]+(\s[A-Z][a-zA-Z'’-]+){0,2}\s*(\([^)]*\)?\s*(\.{2,3}|…)?)?$/
 function isTileLabelLine(line) {
   const l = (line || "").trim()
   if (l.length < 6 || l.length > 80) return false

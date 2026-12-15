@@ -171,7 +171,7 @@ const FEATURES = [
   {
     icon: '📋',
     title: 'A Real Desktop Procedure',
-    desc: 'Not loose notes, but a real process manual: cover, contents, purpose, what you need, the process at a glance, Part A, B, C with numbered actions, a checklist, quick reference and FAQ.',
+    desc: 'Not loose notes, but a real process manual: cover, contents, purpose, what you need, the process at a glance, Part A, B, C with numbered actions, the messages on screen, a checklist, quick reference and FAQ.',
     color: '#a78bfa',
   },
   {
@@ -536,7 +536,7 @@ export default function LandingPage() {
             </div>
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, justifyContent: 'center', marginTop: 34 }}>
-            {['Cover and contents', 'Before you start', 'Process at a glance', 'Part A, B, C with numbered actions', 'Marked screenshots', 'Checklist', 'Quick reference', 'Questions and answers'].map((t, i) => (
+            {['Cover and contents', 'Before you start', 'Process at a glance', 'Part A, B, C with numbered actions', 'Marked screenshots', 'Messages', 'Checklist', 'Quick reference', 'Questions and answers'].map((t, i) => (
               <span key={i} style={{ fontSize: 12.5, fontWeight: 600, color: 'rgba(255,255,255,0.8)', padding: '7px 14px', borderRadius: 100, background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.25)' }}>{t}</span>
             ))}
           </div>

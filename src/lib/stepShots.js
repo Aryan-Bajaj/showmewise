@@ -7,7 +7,9 @@
 
 const VERBS = /^(?:double[- ]click|right[- ]click|click(?: on)?|tap|select|choose|pick|type|enter|fill in|toggle|switch(?: on| off)?|turn(?: on| off)?|open|press|check|tick|uncheck|go to|navigate to|name|give|set|copy|paste|drag|hover over|expand|close|save|add|edit|rename|search for)\b/i
 const TYPING = /^(?:type|enter|fill in|name|give|rename|search for)\b/i
-const QUOTED = /['"‘’“”]([^'"‘’“”]{1,48})['"‘’“”]/g
+// A quoted name opens after a space and closes before one (or a stop), so the
+// text BETWEEN two names ("'Actuals', 'Budget'") is never taken for a name
+const QUOTED = /(?<=^|[\s(/,])['‘"“]([^'’"”\n]{1,80}?)['’"”](?=$|[\s.,;:)!?/])/g
 // "Select 'Tasks by status' from the 'Data' field": a value going INTO a field
 const INTO_FIELD = /\b(?:from|in|into|on|under)\s+(?:the\s+)?['"‘’“”][^'"‘’“”]+['"‘’“”]\s*(?:field|box|list|dropdown|menu|input|option)?/i
 const isFieldEntry = (a) => TYPING.test(a) || ([...a.matchAll(QUOTED)].length > 1 && INTO_FIELD.test(a))
@@ -31,12 +33,23 @@ function close(a, b) {
   return edits + (a.length - i) + (b.length - j) <= 1
 }
 
+// "In the Data view, click 'Save'": the lead-in only says where; the verb follows it
+const LEAD_IN = /^(?:in|on|from|within|inside|under)\s+(?:the\s+)?[^,'"‘“]{1,60},\s*/i
+const stripLead = (action) => (action || "").trim().replace(LEAD_IN, "")
+
 // What on the screen does this action point at? Field label first for typing
 // actions (the field is visible before anything is typed), the value second.
 export function actionTargets(action) {
-  const a = (action || "").trim()
-  const quoted = [...a.matchAll(QUOTED)].map((m) => m[1].trim()).filter(Boolean)
-  if (quoted.length) return TYPING.test(a) && quoted.length > 1 ? [quoted[1], quoted[0]] : quoted // field first when typing; value first when picking
+  const a = stripLead(action)
+  const ms = [...a.matchAll(QUOTED)].filter((m) => m[1].trim())
+  const quoted = ms.map((m) => m[1].trim())
+  if (quoted.length > 1 && TYPING.test(a)) {
+    // field first when typing ("Type 'X' in the 'Name' field"); a key pressed
+    // afterwards ("and press 'Enter'") is not the field
+    const f = ms.findIndex((m) => /\b(?:in|into)\s+(?:the\s+)?$/i.test(a.slice(0, m.index)))
+    return f > 0 ? [quoted[f], ...quoted.filter((_, i) => i !== f)] : quoted
+  }
+  if (quoted.length) return quoted // value first when picking
   const m = a.match(VERBS)
   if (!m) return []
   let rest = a.slice(m[0].length).replace(/^\s*(?:the|a|an)\s+/i, "").replace(/[.:;]+$/, "")
@@ -44,17 +57,20 @@ export function actionTargets(action) {
   return rest && rest.split(/\s+/).length <= 5 ? [rest] : []
 }
 
-// Short text for the marker bubble: "Click + New dashboard".
+// Short text for the marker bubble: "Click + New dashboard", "Set Fiscal Year to 2024".
+// A short bubble covers less of the screen, like the labels of a printed manual.
 export function shortLabel(action) {
-  const a = (action || "").trim().replace(/[.]+$/, "")
+  const a = stripLead(action).replace(/[.]+$/, "")
+  const cap = (v) => v[0].toUpperCase() + v.slice(1).toLowerCase()
   const verb = (a.match(VERBS)?.[0] || "").replace(/\s+on$/i, "")
+  const q = [...a.matchAll(QUOTED)].map((m) => m[1].trim()).filter(Boolean)
   const target = actionTargets(a)[0]
-  let out = verb && target ? `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase()} ${target}` : a
-  if (TYPING.test(a)) {
-    const q = [...a.matchAll(QUOTED)].map((m) => m[1].trim())
-    if (q.length) out = `${verb[0].toUpperCase()}${verb.slice(1).toLowerCase()} ${q[0]}`
-  }
-  return out.length > 38 ? out.slice(0, 36).trimEnd() + "…" : out
+  let out
+  if (verb && TYPING.test(a) && q.length) out = `${cap(verb)} ${q[0]}`
+  else if (verb && q.length > 1 && /^set\b/i.test(verb)) out = `${cap(verb)} ${q[0]} to ${q[1]}`
+  else if (verb && target) out = `${cap(verb)} ${target}`
+  else out = q[0] || a // no verb ("Review the 'Totals' table"): the name alone
+  return out.length > 34 ? out.slice(0, 32).trimEnd() + "…" : out
 }
 
 // Find the label's word run in one frame's boxes → { box, exact } or null.
