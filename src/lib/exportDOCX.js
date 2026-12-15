@@ -1,4 +1,4 @@
-import { buildGuide, renderGuideShots, figureCaption } from "./guideModel"
+import { buildGuide, renderGuideShots, figureCaption, boldRuns, plainText } from "./guideModel"
 
 function dataUrlToUint8(dataUrl) {
   const b64 = dataUrl.split(",")[1] || ""
@@ -88,7 +88,7 @@ export async function exportDOCX(docs, videoName, meta = {}) {
 
   // ── Contents ──
   const toc = ["Purpose", ...(g.needs.length ? ["Before you start"] : []), "Process at a glance", "Step by step",
-    "Checklist", ...(g.quickRef.some((q) => q.entries) ? ["Quick reference"] : []), ...(g.faqs.length ? ["Questions and answers"] : []),
+    ...(g.messages.length ? ["Messages"] : []), "Checklist", ...(g.quickRef.some((q) => q.entries) ? ["Quick reference"] : []), ...(g.faqs.length ? ["Questions and answers"] : []),
     ...(g.flowImage?.dataUrl ? ["Process flow"] : [])]
   children.push(P(run("Contents", { bold: true, size: 30, color: COL.accent }), { spacing: { after: 200 } }))
   toc.forEach((t, i) => {
@@ -137,7 +137,7 @@ export async function exportDOCX(docs, videoName, meta = {}) {
             new TableCell({ children: [P(run(s.id, { bold: true, color: "FFFFFF", size: 18 }), { alignment: AlignmentType.CENTER, spacing: { after: 0 }, keepNext: keep })],
               shading: { fill: COL.accent, type: ShadingType.CLEAR, color: "auto" }, width: { size: 8, type: WidthType.PERCENTAGE },
               verticalAlign: VerticalAlign.CENTER, margins: { top: 40, bottom: 40 }, borders: { top: none, bottom: none, left: none, right: none } }),
-            new TableCell({ children: [P(run(s.text, { size: 20 }), { spacing: { after: 0 }, keepNext: keep })], width: { size: 92, type: WidthType.PERCENTAGE },
+            new TableCell({ children: [P(boldRuns(s.text).map((r) => run(r.t, { size: 20, bold: r.b })), { spacing: { after: 0 }, keepNext: keep })], width: { size: 92, type: WidthType.PERCENTAGE },
               verticalAlign: VerticalAlign.CENTER, margins: { left: 160, top: 40, bottom: 40 }, borders: { top: none, bottom: none, left: none, right: none } }),
           ] })],
         }))
@@ -155,8 +155,14 @@ export async function exportDOCX(docs, videoName, meta = {}) {
         } catch { /* skip */ }
       }
     }
-    if (p.result) children.push(P([run("Result   ", { bold: true, color: COL.ok }), run(p.result)], { spacing: { before: 60, after: 120 } }))
-    if (p.tip) { children.push(p.lowConfidence ? boxPara("Important", p.tip, COL.warn, COL.warnBg) : boxPara("Tip", p.tip, COL.tip, COL.tipBg)); children.push(gap()) }
+    if (p.result) children.push(P([run("Result   ", { bold: true, color: COL.ok }), ...boldRuns(p.result).map((r) => run(r.t, { bold: r.b }))], { spacing: { before: 60, after: 120 } }))
+    if (p.tip) { children.push(p.lowConfidence ? boxPara("Important", plainText(p.tip), COL.warn, COL.warnBg) : boxPara("Tip", plainText(p.tip), COL.tip, COL.tipBg)); children.push(gap()) }
+  }
+
+  // ── Messages the screen showed ──
+  if (g.messages.length) {
+    children.push(H("Messages"))
+    children.push(table([{ label: "Part", w: 10 }, { label: "Message on screen", w: 62 }, { label: "Means", w: 28 }], g.messages.map((m) => [m.part, m.text, m.ok ? "Done, all good" : "Check before you go on"])))
   }
 
   // ── Checklist ──

@@ -8,7 +8,7 @@ import {
 } from "../lib/skillPrompt"
 import { callOllama, callWebLLM, callLocalEngine, WEBLLM_NO_VISION } from "../lib/llm"
 import { termsIn } from "../lib/terms"
-import { tidyLine } from "../lib/skillPrompt"
+import { tidyLine, setScreenIds } from "../lib/skillPrompt"
 import { findPointers, notStatic, staticSpots, clickLine, grayFromDataUrl, changedNear, wordAt } from "../lib/pointer"
 import { PLAN_PROMPT, PLAN_SCHEMA, planBatches, parsePlan, groundPlan, addPlanToWindows } from "../lib/plan"
 import { smartCrop } from "../lib/smartCrop"
@@ -258,6 +258,7 @@ export default function useAnnotator() {
     // (this exact failure collapsed a 32-min session to one step). If the
     // "start" lands past 40% of the timeline, fall back to the first frame with
     // ANY readable text.
+    setScreenIds((ocrFrameTexts || []).map((f) => f.text)) // real ids on screen stay in the steps
     let shareStart = screenShareStart(ocrFrameTexts, participants)
     if (shareStart != null && shareStart > maxT * 0.4) {
       const anyOcr = (ocrFrameTexts || []).find(

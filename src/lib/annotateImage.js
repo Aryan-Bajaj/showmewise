@@ -51,8 +51,9 @@ export function drawCallouts(ctx, callouts, { sx = 1, sy = 1, W, H, alpha = 1, i
     const r = 11 * u
     const tw = ctx.measureText(c.label).width
     const pw = r * 2 + 10 * u + tw + 14 * u, ph = Math.max(r * 2 + 8 * u, fs + 14 * u)
-    const gap = 26 * u
-    const opts = [
+    // Spots around the box, near first; with the picture at hand also further
+    // out (the leader line gets longer), so a busy screen still has a free one.
+    const ring = (gap) => [
       { x: bx + bw + gap, y: by + bh / 2 - ph / 2 },
       { x: bx - gap - pw, y: by + bh / 2 - ph / 2 },
       { x: bx, y: by + bh + gap * 0.6 },
@@ -61,13 +62,16 @@ export function drawCallouts(ctx, callouts, { sx = 1, sy = 1, W, H, alpha = 1, i
       { x: bx + bw + gap, y: by - gap * 0.6 - ph },
       { x: bx - gap - pw, y: by + bh + gap * 0.6 },
       { x: bx - gap - pw, y: by - gap * 0.6 - ph },
-    ].map((p) => ({ ...p, w: pw, h: ph }))
+    ]
+    const levels = inkAt ? [1, 2.4, 4] : [1]
+    const opts = levels.flatMap((k, lv) => ring(26 * u * k).map((p) => ({ ...p, w: pw, h: ph, lv })))
     const fits = opts.filter((p) => p.x >= 4 && p.x + p.w <= W - 4 && p.y >= 4 && p.y + p.h <= H - 4 && !placed.some((q) => overlaps(p, q)))
     // A label never covers what the reader needs: with the picture at hand,
-    // take the spot with the least text or detail under it (in this order of
-    // preference when spots are equally empty); else the first spot that fits.
+    // take the spot with the least text or detail under it; a further ring
+    // only wins when it is clearly emptier (in this order of preference when
+    // spots are equally empty); else the first spot that fits.
     const best = inkAt && fits.length > 1
-      ? fits.map((p, i) => ({ p, s: inkAt(p) + i * 0.01 })).sort((a, b) => a.s - b.s)[0].p
+      ? fits.map((p, i) => ({ p, s: inkAt(p) + p.lv * 0.06 + i * 0.002 })).sort((a, b) => a.s - b.s)[0].p
       : fits[0]
     let pill = best
       || { ...opts[0], x: Math.max(4, Math.min(W - pw - 4, opts[0].x)), y: Math.max(4, Math.min(H - ph - 4, opts[0].y)) }

@@ -2,6 +2,21 @@
 
 All notable changes to ShowMeWise, version by version. Newest first.
 
+## Guides closer to a handwritten manual (14 Dec 2026)
+
+* **Short steps, values in bold.** Each action is now one short line that starts with the verb, and the exact names on screen and the values you type are in bold ("Type **ME23N** and press **Enter**"), in the PDF, Word and HTML guides.
+* **More marked screenshots.** Steps that start with where you are ("In the Orders view, click Save") and names in quotes are now found on the screen, so more actions get their marker.
+* **Short marker labels that do not cover the screen.** A label says only the action and its target ("Set Fiscal Year to 2024"), and when every spot next to the marked item has text under it, the label moves further out to an empty area.
+* **Messages section.** System messages the screen showed (a status bar after Save, an error after Execute) are listed with the part they belong to and whether they mean all good or check first. They are read off the screen, never written by the AI.
+* **Quick reference filled.** It lists the bold names and the codes and numbers each part uses.
+* **No stray markdown.** Purpose and summary no longer start with "PURPOSE**" or "# ..." when the AI adds a heading of its own.
+* **Cleaner answers in Questions and answers.** An answer no longer starts with "Based on the transcript" or "Based on the available information", never talks about "the excerpts", and an answer that only says the recording does not cover it ("not specified", "no specific ... identified") is left out instead of shown.
+* **Names keep their words.** Names in quotes keep their spaces ("the **Orders Overview (Region)** tab", not "the'Orders Overview'tab"), quotes and brackets next to each other are kept ("(currently showing **(All)**)"), a quote mark left without its partner is dropped, and the "At a glance" cards and the checklist show plain words without quote marks.
+* **Common terms stay.** "General Ledger (GL)", "GenAI" or "LLM" in the summary and the answers stay as they are; only a made-up product name becomes "the app".
+* **Messages section, sharper.** SAP style messages like "You cannot post to this fixed asset: Fiscal year already closed" are found, the same message read twice is listed once, and the meeting tool's own lines ("Share this window") are left out.
+* **Meeting recordings: no lost words.** A browser tab line shaped like "Name Name, Name ..." was taken for a person's name tag, and its words ("Template", "Sales") were removed from every step. Now only a line that is just a name counts as a name tag, and removing a real name no longer drops the "of" in "at the bottom of the workbook".
+* **Codes from the screen stay.** A code with underscores that the screen shows (a cost group like GRP_UTIL, a transaction id) is no longer removed as a garbled id; only ids the screen never shows are.
+
 ## Easier to find (29 Oct 2026)
 
 * **Plain page addresses.** Features, How to use, Privacy and Legal notice now live at `/features`, `/howto`, `/policy` and `/legal`, so Google can list each page. Old links with `#/` still work, and the app pages the plugin opens keep their addresses, so the plugin needs no update.

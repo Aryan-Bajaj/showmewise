@@ -49,6 +49,7 @@ GROUNDING RULES — follow strictly. Inventing ANY detail destroys the document'
 - NEVER invent a tool, feature, dialog, ribbon, or button that is not on screen (for example: do NOT invent "AI Comparison tool", "Get Data", "Data Validation", "Change Column Type", "Query Designer" unless you can read it).
 - NEVER use a person's name (a meeting participant, a name shown beside a webcam tile) as a field value, query, search term, file name, or data entry. Those are people on the call, not procedure data.
 - Write imperative, followable steps in the order they happen: "Go to the Analysis tab", "Click Reports", "Select the monthly query".
+- Keep every action short, like a printed manual: start with the verb, one action per line, at most about 14 words, no "In the X view, ..." lead-in. Put every exact on-screen name (button, tab, field, menu item, window) and every typed or chosen value in single quotes: "Type 'ME23N' in the command field and press 'Enter'", "Set 'Fiscal Year' to '2024'", "Click 'Execute'". Never quote a word that is not on screen or said.
 - A list the screen merely SHOWS (a menu tree, folder list, table rows, toolbar icons) is NOT a list of actions. Write only what the user actually did with it (the one item opened, the code typed), never "expand" every item you can see.
 - When the speaker says the work repeats ("do this for every item", "until the balance is zero"), write that as the last action: what to repeat and when to stop.
 - Steps done OUTSIDE the app that the speaker names as part of the process ARE steps: asking a colleague or team for a value, getting an approval or a confirmation, waiting for a reply. Write them as actions ("Ask the finance team for the final number", "Get confirmation from the business owner").
@@ -199,14 +200,22 @@ function stripMeta(s) {
 //   2. All-caps abbreviation chains like AB_CD_EF_GH — 4-part but only 11 chars
 //   3. CamelCase compound + 2-3 char system suffix like AbcTrackerDashboard_GH (1 underscore, missed by rule 1)
 // Short real codes like "AB_CD" (5 chars, rule 2 threshold=6) survive.
+// Ids the screen itself shows (GRP_UTIL in a column, a transaction in the favourites)
+// are real names a reader looks for: they are never removed as garbled.
+let screenIds = new Set()
+export function setScreenIds(texts) {
+  screenIds = new Set()
+  for (const t of texts || []) for (const m of String(t || "").match(/[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+|[A-Z]{2,}\d{5,}[A-Z0-9]*/g) || []) screenIds.add(m.toUpperCase())
+}
+const unlessOnScreen = (m) => (screenIds.has(m.toUpperCase()) ? m : "")
 function stripGarbledIds(s) {
   if (typeof s !== "string") return s
   return s
-    .replace(/\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+){2,}\b/g, (m) => (m.length >= 12 ? "" : m))
-    .replace(/\b[A-Z]{1,4}(?:_[A-Z0-9]{1,4}){1,}\b/g, (m) => (m.length >= 6 ? "" : m))
-    .replace(/\b[A-Za-z]{4,}[A-Za-z0-9]*_[A-Z]{2,3}\b/g, "")
-    .replace(/\b[A-Z]{2,}\d{5,}[A-Z0-9]*\b/g, "")  // table/object IDs like ACM000001234X
-    .replace(/["'(]\s*["')]/g, "")   // empty quotes/parens left behind
+    .replace(/\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+){2,}\b/g, (m) => (m.length >= 12 ? unlessOnScreen(m) : m))
+    .replace(/\b[A-Z]{1,4}(?:_[A-Z0-9]{1,4}){1,}\b/g, (m) => (m.length >= 6 ? unlessOnScreen(m) : m))
+    .replace(/\b[A-Za-z]{4,}[A-Za-z0-9]*_[A-Z]{2,3}\b/g, unlessOnScreen)
+    .replace(/\b[A-Z]{2,}\d{5,}[A-Z0-9]*\b/g, unlessOnScreen)  // table/object IDs like ACM000001234X
+    .replace(/(["'])\s*\1|\(\s*\)/g, "")   // empty quotes/parens left behind (only a real empty pair: "('Actuals 2023', ...')" keeps its marks)
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([.,;:])/g, "$1")
     .trim()
@@ -550,8 +559,13 @@ export function resemblesParticipant(text, participants) {
 // "Open the 'Winters Alvarez Jamie' dashboard" → "Open the dashboard".
 export function scrubParticipantText(text, participants) {
   if (!text || !participants?.length) return text
-  let out = text.replace(/[A-Za-z]{3,}/g, (w) => (matchesParticipantWord(w, participants) ? "" : w))
+  // a removed name leaves a mark first, so the tidy rules below only touch the words around it
+  let out = text.replace(/[A-Za-z]{3,}/g, (w) => (matchesParticipantWord(w, participants) ? "\u0001" : w))
+  const cutAtEnd = /\u0001[^A-Za-z0-9]*$/.test(out)
   out = out
+    .replace(/\b(the|a|an|of|for|to|on|in)\s+(?:\u0001\s*)+(the|a|an)\b/gi, "$2") // "the Jamie the dashboard"
+    .replace(/\b(to|for|with|from|by|of)\s+(?:\u0001\s*)+(?=(in|on|at|and|or|but)\b|[,.;:]|$)/gi, "") // "send it to Jamie in the chat"
+    .replace(/\u0001/g, "")
     .replace(/\(\s*[A-Z]{2,8}([\s,–-]+[A-Z]{2,8}){0,3}\s*\)/g, "") // Teams org-code parens "(AC-NYC, ACME)"
     .replace(/\(\s*\)/g, "") // emptied parens
     .replace(/\s*[-–—]\s*(?=["'‘’“”.,)]|$)/g, "") // dash left dangling before a quote/stop
@@ -561,12 +575,11 @@ export function scrubParticipantText(text, participants) {
     .replace(/\s*,\s*(?=[.,)]|$)/g, "") // stray comma
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([.,)])/g, "$1")
-    .replace(/\b(the|a|an|of|for|to|on|in)\s+(the|a|an)\b/gi, "$2")
     .trim()
   // A removed name often leaves a sentence hanging on filler ("Expand the row
   // for", "The dashboard is titled.") — peel those from the end.
   let prev
-  do {
+  if (cutAtEnd) do {
     prev = out
     out = out.replace(/[\s]+(the|a|an|of|for|to|on|in|with|from|is|are|was|were|titled|named|called)[.!?]?$/i, "").trim()
   } while (out !== prev)
